@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>귀여운 똥 피하기 게임</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 귀여운 한글 폰트 (Jua) 로드 -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            touch-action: none; /* 모바일 스와이프 새로고침 방지 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 캔버스 스타일 */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1.5rem;
+        }
+
+        /* 귀여운 입체 버튼 효과 */
+        .cute-btn {
+            background: linear-gradient(180deg, #FF9E2C 0%, #FF7A00 100%);
+            box-shadow: 0 6px 0 #C85A00, 0 10px 20px rgba(0, 0, 0, 0.25);
+            transition: all 0.1s ease;
+        }
+        .cute-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #C85A00, 0 12px 24px rgba(0, 0, 0, 0.3);
+        }
+        .cute-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #C85A00, 0 4px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        /* 둥둥 떠다니는 타이틀 애니메이션 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .floating {
+            animation: float 2.5s ease-in-out infinite;
+        }
+
+        /* 단계 상승 배너 애니메이션 */
+        @keyframes stagePop {
+            0% { opacity: 0; transform: translate(-50%, -20px) scale(0.7); }
+            15% { opacity: 1; transform: translate(-50%, 0px) scale(1.1); }
+            25% { transform: translate(-50%, 0px) scale(1); }
+            85% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -15px) scale(0.95); }
+        }
+        .stage-banner-anim {
+            animation: stagePop 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-sky-200 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 overflow-hidden">
+
+    <!-- 메인 게임 컨테이너 (모바일~데스크톱 반응형 비율 유지) -->
+    <div id="gameContainer" class="relative w-full max-w-md h-[85vh] max-h-[760px] bg-sky-300 rounded-3xl shadow-2xl border-4 border-white overflow-hidden flex flex-col">
+        
+        <!-- 상단 점수판 & 단계 & 사운드 버튼 UI -->
+        <div class="absolute top-3 left-3 right-3 z-10 flex justify-between items-center gap-1.5">
+            <!-- 현재 점수 -->
+            <div class="bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-2xl shadow-md border-2 border-sky-200 flex items-center gap-1.5 pointer-events-none">
+                <span class="text-sky-600 text-sm sm:text-base">점수</span>
+                <span id="scoreDisplay" class="text-xl sm:text-2xl text-slate-800">0</span>
+            </div>
+
+            <!-- 현재 단계 표시 -->
+            <div class="bg-emerald-50/95 backdrop-blur-sm px-3 py-1.5 rounded-2xl shadow-md border-2 border-emerald-300 flex items-center gap-1 pointer-events-none">
+                <span class="text-emerald-600 text-sm sm:text-base">🔥</span>
+                <span id="stageDisplay" class="text-lg sm:text-xl text-emerald-700 font-bold">1단계</span>
+            </div>
+
+            <!-- 최고 점수 & 음소거 버튼 묶음 -->
+            <div class="flex items-center gap-1.5">
+                <div class="bg-amber-50/90 backdrop-blur-sm px-3 py-1.5 rounded-2xl shadow-md border-2 border-amber-300 flex items-center gap-1 pointer-events-none">
+                    <span class="text-amber-600 text-sm sm:text-base">🏆</span>
+                    <span id="bestScoreDisplay" class="text-xl sm:text-2xl text-amber-700">0</span>
+                </div>
+
+                <!-- 음소거 토글 버튼 -->
+                <button id="soundToggleBtn" title="소리 켜기/끄기" class="bg-white/90 hover:bg-white active:scale-95 backdrop-blur-sm w-10 h-10 rounded-2xl shadow-md border-2 border-sky-200 flex items-center justify-center text-lg cursor-pointer transition">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- 단계 상승 알림 배너 -->
+        <div id="stageBanner" class="hidden absolute top-20 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+            <div class="bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-white px-5 py-2 rounded-full shadow-lg border-2 border-white text-center whitespace-nowrap">
+                <span id="stageBannerText" class="text-xl sm:text-2xl tracking-wider drop-shadow">🚀 2단계 돌파! 속도 UP!</span>
+            </div>
+        </div>
+
+        <!-- 게임 캔버스 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 시작 화면 오버레이 -->
+        <div id="startScreen" class="absolute inset-0 z-20 bg-sky-900/30 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center">
+            <div class="bg-white/95 rounded-3xl p-6 sm:p-8 shadow-2xl border-4 border-sky-300 max-w-xs w-full">
+                <div class="text-5xl sm:text-6xl mb-3 floating">💩🏃‍♂️</div>
+                <h1 class="text-3xl sm:text-4xl text-sky-600 mb-2 tracking-wide">똥 피하기 대작전</h1>
+                <p class="text-slate-600 text-sm sm:text-base mb-6 leading-relaxed">
+                    하늘에서 떨어지는 똥을 피해<br>최대한 오래 살아남으세요!
+                </p>
+                
+                <!-- 조작법 안내 -->
+                <div class="bg-sky-50 rounded-2xl p-3 mb-6 text-xs sm:text-sm text-sky-800 border border-sky-200">
+                    <p class="font-bold mb-1">🎮 조작 방법</p>
+                    <p>키보드 ⬅️ ➡️ 방향키</p>
+                    <p>또는 화면 터치 / 마우스 이동</p>
+                </div>
+
+                <button id="startBtn" class="cute-btn w-full py-3.5 px-6 rounded-2xl text-white text-2xl tracking-wider cursor-pointer">
+                    게임 시작!
+                </button>
+            </div>
+        </div>
+
+        <!-- 게임 오버 오버레이 -->
+        <div id="gameOverScreen" class="hidden absolute inset-0 z-20 bg-slate-900/50 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center">
+            <div class="bg-white/95 rounded-3xl p-6 sm:p-8 shadow-2xl border-4 border-rose-300 max-w-xs w-full transform transition-all">
+                <div class="text-5xl sm:text-6xl mb-2">😭💥</div>
+                <h2 class="text-3xl sm:text-4xl text-rose-500 mb-1">으악! 밟았다!</h2>
+                <p class="text-slate-500 text-sm mb-5">아쉽지만 게임 오버입니다</p>
+
+                <!-- 결과 점수 박스 -->
+                <div class="bg-slate-50 rounded-2xl p-4 mb-6 border-2 border-slate-200 space-y-2">
+                    <div class="flex justify-between items-center text-lg">
+                        <span class="text-slate-600">도달 단계</span>
+                        <span id="finalStage" class="text-xl text-emerald-600">1단계</span>
+                    </div>
+                    <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-lg">
+                        <span class="text-slate-600">최종 점수</span>
+                        <span id="finalScore" class="text-2xl text-sky-600">0점</span>
+                    </div>
+                    <div class="border-t border-slate-200 pt-2 flex justify-between items-center text-base">
+                        <span class="text-amber-600">🏆 최고 기록</span>
+                        <span id="finalBestScore" class="text-xl text-amber-600">0점</span>
+                    </div>
+                    <div id="newRecordBadge" class="hidden bg-amber-100 text-amber-700 text-xs py-1 px-2 rounded-full mt-1">
+                        🎉 신기록 달성! 축하합니다! 🎉
+                    </div>
+                </div>
+
+                <button id="restartBtn" class="cute-btn w-full py-3.5 px-6 rounded-2xl text-white text-2xl tracking-wider cursor-pointer">
+                    다시 시작 🔄
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * 귀여운 똥 피하기 게임 (Poop Dodge Game)
+         * HTML5 Canvas & Vanilla JavaScript 구현
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('gameContainer');
+
+        // UI 요소 참조
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const stageDisplay = document.getElementById('stageDisplay');
+        const bestScoreDisplay = document.getElementById('bestScoreDisplay');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const stageBanner = document.getElementById('stageBanner');
+        const stageBannerText = document.getElementById('stageBannerText');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const finalStageEl = document.getElementById('finalStage');
+        const finalScoreEl = document.getElementById('finalScore');
+        const finalBestScoreEl = document.getElementById('finalBestScore');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+
+        // ================= Web Audio API 사운드 효과 엔진 =================
+        const SoundFX = {
+            ctx: null,
+            muted: false,
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            toggleMute() {
+                this.muted = !this.muted;
+                soundToggleBtn.textContent = this.muted ? '🔇' : '🔊';
+                if (!this.muted) {
+                    this.init();
+                    this.playClick();
+                }
+            },
+
+            // 버튼 클릭 효과음 (경쾌한 팝 사운드)
+            playClick() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            },
+
+            // 똥 회피(점수 획득) 가벼운 물방울/톡 소리
+            playScore() {
+                if (this.muted || !this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(660, now + 0.06);
+
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            },
+
+            // 단계 상승 팡파르 (상승 아르페지오)
+            playStageUp() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // 도-미-솔-높은도
+                const now = this.ctx.currentTime;
+
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    const startTime = now + idx * 0.075;
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.22, startTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.22);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.22);
+                });
+            },
+
+            // 똥에 맞았을 때 효과음 (코믹한 하강 띠용~ + 퍽! 소리)
+            playHit() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+
+                // 1. 코믹하게 떨어지는 톱니파 사운드 (띠용~)
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(360, now);
+                osc.frequency.exponentialRampToValueAtTime(65, now + 0.45);
+
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.45);
+
+                // 2. 둔탁한 타격 저음 (퍽!)
+                const thudOsc = this.ctx.createOscillator();
+                const thudGain = this.ctx.createGain();
+                thudOsc.type = 'sine';
+                thudOsc.frequency.setValueAtTime(140, now);
+                thudOsc.frequency.exponentialRampToValueAtTime(35, now + 0.18);
+
+                thudGain.gain.setValueAtTime(0.45, now);
+                thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+                thudOsc.connect(thudGain);
+                thudGain.connect(this.ctx.destination);
+                thudOsc.start(now);
+                thudOsc.stop(now + 0.18);
+            }
+        };
+
+        // 게임 상태 변수
+        let gameState = 'START'; // 'START', 'PLAYING', 'GAMEOVER'
+        let score = 0;
+        let currentStage = 1;
+        let bestScore = parseInt(localStorage.getItem('cutePoopBestScore')) || 0;
+        bestScoreDisplay.textContent = bestScore;
+
+        let animationFrameId;
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let stageBannerTimeout = null;
+         */
+        function spawnPoop() {
+            const radius = 16 + Math.random() * 7; // 크기 약간 다양화
+            const margin = radius + 8;
+            const x = margin + Math.random() * (width - margin * 2);
+            
+            // 난이도에 따른 낙하 속도 증가
+            const baseSpeed = 230 + (difficultyLevel - 1) * 35;
+            const speed = baseSpeed + Math.random() * 90;
+
+            poops.push({
+                x: x,
+                y: -radius * 2,
+                radius: radius,
+                speed: speed,
+                wobble: Math.random() * Math.PI * 2,
+                wobbleSpeed: 3 + Math.random() * 3
+            });
+        }
+
+        /**
+         * 단계 상승 배너 표시
+         */
+        function showStageBanner(stage) {
+            if (stageBannerTimeout) clearTimeout(stageBannerTimeout);
+            stageBannerText.textContent = `🚀 ${stage}단계 돌파! 속도 UP!`;
+            stageBanner.classList.remove('hidden', 'stage-banner-anim');
+            // 리플로우 강제 실행으로 애니메이션 재시작
+            void stageBanner.offsetWidth;
+            stageBanner.classList.add('stage-banner-anim');
+
+            stageBannerTimeout = setTimeout(() => {
+                stageBanner.classList.add('hidden');
+            }, 1850);
+        }
+
+        /**
+         * 게임 초기화 및 시작
+         */
+        function startGame() {
+            SoundFX.init();
+            SoundFX.playClick();
+
+            gameState = 'PLAYING';
+            score = 0;
+            currentStage = 1;
+            spawnTimer = 0;
+            poops = [];
+            particles = [];
+            pointerX = null;
+
+            player.x = width / 2;
+            player.y = height - groundHeight - player.radius - 6;
+            player.tilt = 0;
+            player.isHit = false;
+
+            scoreDisplay.textContent = '0';
+            stageDisplay.textContent = '1단계';
+            stageBanner.classList.add('hidden');
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            newRecordBadge.classList.add('hidden');
+
+            lastTime = performance.now();
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * 게임 오버 처리
+         */
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            player.isHit = true;
+
+            // 피격 효과음 재생
+            SoundFX.playHit();
+
+            // 충돌 파티클 생성
+            createExplosion(player.x, player.y);
+
+            // 최고 기록 갱신 확인
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('cutePoopBestScore', bestScore);
+                bestScoreDisplay.textContent = bestScore;
+                newRecordBadge.classList.remove('hidden');
+            }
+
+            finalStageEl.textContent = `${currentStage}단계`;
+            finalScoreEl.textContent = `${score}점`;
+            finalBestScoreEl.textContent = `${bestScore}점`;
+
+            // 표정 변화를 잠깐 보여준 뒤 결과창 표시
+            setTimeout(() => {
+                gameOverScreen.classList.remove('hidden');
+            }, 450);
+        }
+            });
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 400 * dt; // 중력
+                p.life -= dt * 1.8;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            // 난이도 계산 (점수에 따라 서서히 상승)
+            difficultyLevel = 1 + Math.floor(score / 10) * 0.35;
+
+            // 1. 플레이어 이동 처리
+            let moveDir = 0;
+            if (keys.left) moveDir -= 1;
+            if (keys.right) moveDir += 1;
+
+            if (moveDir !== 0) {
+                // 키보드 조작 우선 시 포인터 추적 해제
+                pointerX = null;
+                player.x += moveDir * player.speed * dt;
+            } else if (pointerX !== null) {
+                // 마우스/터치 위치로 부드럽게 이동
+                const diff = pointerX - player.x;
+                if (Math.abs(diff) > 3) {
+                    moveDir = Math.sign(diff);
+                    const step = moveDir * player.speed * 1.25 * dt;
+                    if (Math.abs(step) > Math.abs(diff)) {
+                        player.x = pointerX;
+                    } else {
+                        player.x += step;
+                    }
+                }
+            }
+
+            // 화면 좌우 경계 제한
+            const minX = player.radius + 10;
+            const maxX = width - player.radius - 10;
+            player.x = Math.max(minX, Math.min(maxX, player.x));
+
+            // 이동 방향에 따른 귀여운 기울기 및 발걸음 애니메이션
+            const targetTilt = moveDir * 0.18;
+            player.tilt += (targetTilt - player.tilt) * 12 * dt;
+            if (moveDir !== 0) {
+                player.walkCycle += dt * 16;
+            } else {
+                player.walkCycle = 0;
+            }
+
+            // 2. 똥 생성 타이머
+            const spawnInterval = Math.max(0.22, 0.72 - (difficultyLevel - 1) * 0.08);
+            spawnTimer += dt;
+            if (spawnTimer >= spawnInterval) {
+                spawnTimer = 0;
+                spawnPoop();
+            }
+
+            // 3. 똥 이동 및 충돌 감지
+            for (let i = poops.length - 1; i >= 0; i--) {
+                const poop = poops[i];
+                poop.y += poop.speed * dt;
+                poop.wobble += poop.wobbleSpeed * dt;
+
+                // 플레이어와의 원형 충돌 판정 (억울하지 않도록 판정 범위를 80%로 관대하게 설정)
+                const dx = player.x - poop.x;
+                const dy = (player.y - 4) - poop.y;
+                const distance = Math.hypot(dx, dy);
+                const hitRadius = (player.radius + poop.radius) * 0.78;
+
+                if (distance < hitRadius) {
+                    triggerGameOver();
+                    return;
+                }
+
+                // 바닥에 닿으면 점수 획득 및 제거
+                if (poop.y - poop.radius > height - groundHeight) {
+                    poops.splice(i, 1);
+                    score += 1;
+                    scoreDisplay.textContent = score;
+                }
+            }
+        }
+
+        /**
+         * 새로운 똥 장애물 생성
+         */
+        function spawnPoop() {
+            const radius = 16 + Math.random() * 7; // 크기 약간 다양화
+            const margin = radius + 8;
+            const x = margin + Math.random() * (width - margin * 2);
+            
+            // 단계에 따른 낙하 속도 증가
+            const baseSpeed = 230 + (currentStage - 1) * 42;
+            const speed = baseSpeed + Math.random() * 90;
+
+            poops.push({
+                x: x,
+                y: -radius * 2,
+                radius: radius,
+                speed: speed,
+                wobble: Math.random() * Math.PI * 2,
+                wobbleSpeed: 3 + Math.random() * 3
+            });
+        }
+
+        /**
+         * 프레임별 게임 상태 업데이트
+         */
+        function update(dt) {
+            // 구름은 항상 천천히 이동
+            clouds.forEach(cloud => {
+                cloud.x += cloud.speed * dt;
+                if (cloud.x > width + 100) {
+                    cloud.x = -100;
+                }
+            });
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 400 * dt; // 중력
+                p.life -= dt * 1.8;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            // 1. 플레이어 이동 처리
+            let moveDir = 0;
+            if (keys.left) moveDir -= 1;
+            if (keys.right) moveDir += 1;
+
+            if (moveDir !== 0) {
+                // 키보드 조작 우선 시 포인터 추적 해제
+                pointerX = null;
+                player.x += moveDir * player.speed * dt;
+            } else if (pointerX !== null) {
+                // 마우스/터치 위치로 부드럽게 이동
+                const diff = pointerX - player.x;
+                if (Math.abs(diff) > 3) {
+                    moveDir = Math.sign(diff);
+                    const step = moveDir * player.speed * 1.25 * dt;
+                    if (Math.abs(step) > Math.abs(diff)) {
+                        player.x = pointerX;
+                    } else {
+                        player.x += step;
+                    }
+                }
+            }
+
+            // 화면 좌우 경계 제한
+            const minX = player.radius + 10;
+            const maxX = width - player.radius - 10;
+            player.x = Math.max(minX, Math.min(maxX, player.x));
+
+            // 이동 방향에 따른 귀여운 기울기 및 발걸음 애니메이션
+            const targetTilt = moveDir * 0.18;
+            player.tilt += (targetTilt - player.tilt) * 12 * dt;
+            if (moveDir !== 0) {
+                player.walkCycle += dt * 16;
+            } else {
+                player.walkCycle = 0;
+            }
+
+            // 2. 똥 생성 타이머 (단계가 오를수록 더 자주 떨어짐)
+            const spawnInterval = Math.max(0.20, 0.72 - (currentStage - 1) * 0.085);
+            spawnTimer += dt;
+            if (spawnTimer >= spawnInterval) {
+                spawnTimer = 0;
+                spawnPoop();
+            }
+
+            // 3. 똥 이동 및 충돌 감지
+            for (let i = poops.length - 1; i >= 0; i--) {
+                const poop = poops[i];
+                poop.y += poop.speed * dt;
+                poop.wobble += poop.wobbleSpeed * dt;
+
+                // 플레이어와의 원형 충돌 판정 (억울하지 않도록 판정 범위를 78%로 관대하게 설정)
+                const dx = player.x - poop.x;
+                const dy = (player.y - 4) - poop.y;
+                const distance = Math.hypot(dx, dy);
+                const hitRadius = (player.radius + poop.radius) * 0.78;
+
+                if (distance < hitRadius) {
+                    triggerGameOver();
+                    return;
+                }
+
+                // 바닥에 닿으면 점수 획득 및 단계 체크
+                if (poop.y - poop.radius > height - groundHeight) {
+                    poops.splice(i, 1);
+                    score += 1;
+                    scoreDisplay.textContent = score;
+
+                    // 10점마다 단계 상승
+                    const newStage = Math.floor(score / 10) + 1;
+                    if (newStage > currentStage) {
+                        currentStage = newStage;
+                        stageDisplay.textContent = `${currentStage}단계`;
+                        SoundFX.playStageUp();
+                        showStageBanner(currentStage);
+                    } else {
+                        SoundFX.playScore();
+                    }
+                }
+            }
+        }
+
+        /**
+         * 귀여운 만화 스타일 똥 오브젝트 그리기
+         */
+        function drawCutePoop(poop) {
+            ctx.save();
+            const wobbleAngle = Math.sin(poop.wobble) * 0.08;
+            ctx.translate(poop.x, poop.y);
+            ctx.rotate(wobbleAngle);
+
+            const r = poop.radius;
+            const mainColor = '#794422';
+            const darkColor = '#5C3216';
+            const lightColor = '#9E5B30';
+
+            ctx.strokeStyle = '#3E200B';
+            ctx.lineWidth = 2;
+
+            // 맨 아래층 (가장 넓음)
+            ctx.fillStyle = mainColor;
+            ctx.beginPath();
+            ctx.roundRect(-r * 1.15, r * 0.1, r * 2.3, r * 0.75, r * 0.38);
+            ctx.fill();
+            ctx.stroke();
+
+            // 중간층
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.85, -r * 0.45, r * 1.7, r * 0.65, r * 0.32);
+            ctx.fill();
+            ctx.stroke();
+
+            // 윗층 + 꼭지
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.55, -r * 0.4);
+            ctx.quadraticCurveTo(-r * 0.5, -r * 0.95, 0, -r * 1.15);
+            ctx.quadraticCurveTo(r * 0.1, -r * 0.9, r * 0.55, -r * 0.4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 입체감 하이라이트
+            ctx.fillStyle = lightColor;
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.45, r * 0.35, r * 0.25, r * 0.1, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 귀여운 눈 표정
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(-r * 0.28, r * 0.05, r * 0.2, 0, Math.PI * 2);
+            ctx.arc(r * 0.28, r * 0.05, r * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#1E1E1E';
+            ctx.beginPath();
+            ctx.arc(-r * 0.25, r * 0.08, r * 0.1, 0, Math.PI * 2);
+            ctx.arc(r * 0.25, r * 0.08, r * 0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        /**
+         * 웃는 표정의 귀여운 사람 캐릭터 그리기
+         */
+        function drawCuteCharacter() {
+            ctx.save();
+            // 걷기 바운스 효과
+            const bounce = Math.abs(Math.sin(player.walkCycle)) * 4;
+            ctx.translate(player.x, player.y - bounce);
+            ctx.rotate(player.tilt);
+
+            const r = player.radius;
+
+            // 1. 귀여운 다리 (좌우 번갈아 움직임)
+            const leftLegY = Math.sin(player.walkCycle) * 4;
+            const rightLegY = -Math.sin(player.walkCycle) * 4;
+            ctx.fillStyle = '#3B82F6'; // 파란 바지/신발
+            ctx.strokeStyle = '#1E293B';
+            ctx.lineWidth = 2;
+
+            // 왼발
+            ctx.beginPath();
+            ctx.roundRect(-12, r * 0.7 + leftLegY, 9, 10, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // 오른발
+            ctx.beginPath();
+            ctx.roundRect(3, r * 0.7 + rightLegY, 9, 10, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // 2. 귀여운 몸통 (노란 티셔츠)
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.roundRect(-14, r * 0.15, 28, 18, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            // 3. 얼굴 (동그란 살구빛 얼굴)
+            ctx.fillStyle = '#FFDFC4';
+            ctx.beginPath();
+            ctx.arc(0, -4, r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 4. 갈색 머리카락 (앞머리 포인트)
+            ctx.fillStyle = '#4A2E1B';
+            ctx.beginPath();
+            ctx.arc(0, -6, r * 0.86, Math.PI * 1.05, Math.PI * 1.95);
+            ctx.quadraticCurveTo(6, -12, 0, -16);
+            ctx.quadraticCurveTo(-8, -11, -r * 0.84, -6);
+            ctx.fill();
+            ctx.stroke();
+
+            // 5. 발그레한 볼터치
+            ctx.fillStyle = 'rgba(255, 107, 129, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(-11, 0, 4.5, 2.8, 0, 0, Math.PI * 2);
+            ctx.ellipse(11, 0, 4.5, 2.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 6. 표정 그리기 (평소: 활짝 웃는 표정 / 게임오버: 놀란 우는 표정)
+            ctx.strokeStyle = '#1E293B';
+            ctx.lineWidth = 2.2;
+            ctx.lineCap = 'round';
+
+            if (!player.isHit) {
+                // 반달 웃는 눈 (^ ^)
+                ctx.beginPath();
+                ctx.arc(-7, -5, 3.5, Math.PI * 1.1, Math.PI * 1.9);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(7, -5, 3.5, Math.PI * 1.1, Math.PI * 1.9);
+                ctx.stroke();
+
+                // 활짝 웃는 입
+                ctx.fillStyle = '#FF5252';
+                ctx.beginPath();
+                ctx.arc(0, 1, 6, 0.1 * Math.PI, 0.9 * Math.PI);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                // 똥을 맞았을 때 울상 (> <)
+                ctx.beginPath();
+                ctx.moveTo(-10, -7);
+                ctx.lineTo(-5, -4);
+                ctx.lineTo(-10, -1);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(10, -7);
+                ctx.lineTo(5, -4);
+                ctx.lineTo(10, -1);
+                ctx.stroke();
+
+                // 당황한 물결 입
+                ctx.beginPath();
+                ctx.arc(0, 6, 4.5, Math.PI * 1.1, Math.PI * 1.9);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * 메인 게임 루프
+         */
+        function gameLoop(timestamp) {
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.1); // 프레임 드랍 방어
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            if (gameState === 'PLAYING' || particles.length > 0) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // ================= 이벤트 리스너 =================
+
+        // 키보드 이벤트
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            
+            // 스페이스바 또는 엔터로 빠른 시작/재시작
+            if ((e.key === ' ' || e.key === 'Enter') && gameState !== 'PLAYING') {
+                e.preventDefault();
+                startGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+        });
+
+        // 마우스 & 터치 포인터 좌표 계산 헬퍼
+        function updatePointerPosition(clientX) {
+            if (gameState !== 'PLAYING') return;
+            const rect = canvas.getBoundingClientRect();
+            pointerX = clientX - rect.left;
+        }
+
+        // 마우스 이동
+        canvas.addEventListener('mousemove', (e) => {
+            updatePointerPosition(e.clientX);
+        });
+        canvas.addEventListener('mousedown', (e) => {
+            updatePointerPosition(e.clientX);
+        });
+
+        // 모바일 터치 시작 및 드래그
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                updatePointerPosition(e.touches[0].clientX);
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                updatePointerPosition(e.touches[0].clientX);
+            }
+        }, { passive: true });
+
+        // 버튼 클릭 이벤트
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        soundToggleBtn.addEventListener('click', () => SoundFX.toggleMute());
+
+        // 창 크기 변경 대응
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            if (gameState !== 'PLAYING') draw();
+        });
+
+        // 초기 로드 시 실행
+        window.onload = () => {
+            resizeCanvas();
+            initClouds();
+            draw();
+        };
+    </script>
+</body>
+</html>
